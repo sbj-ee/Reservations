@@ -3,12 +3,13 @@ import subprocess
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import Flask, redirect, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .utils import system_timezone_name
 
 # Bump on each release (semantic versioning). Shown in the header next to the
 # git commit, so it's always clear exactly which code is being served.
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 
 def _git_commit():
@@ -25,6 +26,38 @@ def _git_commit():
         return out.stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
+
+
+_FALSE = ("0", "false", "no", "off")
+_TRUE = ("", "1", "true", "yes", "on")
+
+
+def proxy_hops(value):
+    """Number of trusted reverse-proxy hops from the TRUST_PROXY_HEADERS setting.
+
+    Unset/empty or a true value -> 1 (one reverse proxy in front of the app);
+    a false value -> 0 (ignore forwarded headers); a positive integer -> that
+    many hops. Anything else raises ValueError so a typo fails loudly at start.
+    """
+    if value is None:
+        return 1
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        if value < 0:
+            raise ValueError("TRUST_PROXY_HEADERS must not be negative")
+        return value
+    text = str(value).strip().lower()
+    if text in _FALSE:
+        return 0
+    if text in _TRUE:
+        return 1
+    if text.isdigit():
+        return int(text)
+    raise ValueError(
+        f"TRUST_PROXY_HEADERS={value!r} is not valid "
+        "(use true, false, or the number of trusted proxy hops)"
+    )
 
 
 def create_app(test_config=None):
@@ -50,6 +83,11 @@ def create_app(test_config=None):
         TWILIO_ACCOUNT_SID=os.environ.get("TWILIO_ACCOUNT_SID"),
         TWILIO_AUTH_TOKEN=os.environ.get("TWILIO_AUTH_TOKEN"),
         TWILIO_FROM=os.environ.get("TWILIO_FROM"),
+        # Trusted reverse-proxy hops for X-Forwarded-* headers (see proxy_hops()).
+        # On by default for one hop: forwarded headers are only honored from the
+        # directly connected peer, so run the app on a loopback/private address
+        # reachable only through the proxy. Set to false when served directly.
+        TRUST_PROXY_HEADERS=os.environ.get("TRUST_PROXY_HEADERS"),
     )
 
     app.config["APP_VERSION"] = __version__
@@ -71,6 +109,21 @@ def create_app(test_config=None):
     from . import db, auth, web, api, admin, security
 
     security.init_app(app)
+
+    # Behind a reverse proxy (for example tailscale serve, nginx, or Caddy), every
+    # request arrives from the proxy, so request.remote_addr is the proxy's
+    # address and login throttling would put all clients in one bucket. ProxyFix
+    # restores the real client address (and scheme/host/prefix) from the headers
+    # set by the trusted proxy hop(s).
+    try:
+        hops = proxy_hops(app.config["TRUST_PROXY_HEADERS"])
+    except ValueError as e:
+        raise RuntimeError(str(e)) from e
+    app.config["TRUST_PROXY_HOPS"] = hops
+    if hops:
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops, x_prefix=hops
+        )
     app.jinja_env.globals["app_version"] = app.config["APP_VERSION"]
     app.jinja_env.globals["app_build"] = app.config["APP_BUILD"]
     db.init_app(app)
