@@ -72,6 +72,28 @@ For local development with auto-reload you can instead use Flask's server:
 flask --app app run --debug
 ```
 
+## Reverse proxy
+
+Behind a reverse proxy (for example `tailscale serve`, nginx, or Caddy), every request
+reaches the app from the proxy, so without help every client would look like the same
+address and share one login-throttle bucket. The app therefore wraps itself in
+Werkzeug's `ProxyFix`, which takes the real client address from `X-Forwarded-For`
+(plus the scheme, host, and path prefix from the other `X-Forwarded-*` headers).
+
+`TRUST_PROXY_HEADERS` controls this:
+
+| Value | Meaning |
+| --- | --- |
+| unset, `true` | Trust **one** reverse proxy hop (the default). |
+| `2`, `3`, ... | Trust that many proxy hops (e.g. a CDN in front of a local proxy). |
+| `false` / `0` | Ignore forwarded headers; use the connecting address as-is. |
+
+Only the value added by the trusted proxy hop is used, so a client can't dodge
+throttling by sending its own `X-Forwarded-For`. Because the app trusts whatever the
+directly connected peer sends in these headers, bind it to a loopback or private
+address that only the proxy can reach (as in the gunicorn example above), and set
+`TRUST_PROXY_HEADERS=false` if the app is exposed directly.
+
 ## Admin
 
 Admins get a control panel at `/admin` to manage **users** (edit username/email/phone,

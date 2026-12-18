@@ -9,8 +9,9 @@ all gunicorn workers. Three counters are checked, each over a sliding window:
 * account (any IP): a looser cap on distributed guessing against one account.
 
 Only failures are counted. A successful login clears that account+IP counter.
-``request.remote_addr`` is used as the client IP; if the app is ever put behind a
-reverse proxy, configure werkzeug's ProxyFix so this is the real client address.
+``request.remote_addr`` is used as the client IP. Behind a reverse proxy this is the
+real client address because the app factory wraps the app in werkzeug's ProxyFix
+(see ``TRUST_PROXY_HEADERS`` in ``app/__init__.py``).
 """
 from datetime import datetime, timedelta, timezone
 
