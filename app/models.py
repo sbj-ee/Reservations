@@ -299,6 +299,7 @@ def delete_user(user_id):
     """Delete a user, their reservations, and detach any widgets they created."""
     db = get_db()
     db.execute("DELETE FROM reservation WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM api_tokens WHERE user_id = ?", (user_id,))
     db.execute("UPDATE widget SET created_by = NULL WHERE created_by = ?", (user_id,))
     db.execute("DELETE FROM user WHERE id = ?", (user_id,))
     db.commit()

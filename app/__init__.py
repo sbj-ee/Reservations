@@ -9,7 +9,7 @@ from .utils import system_timezone_name
 
 # Bump on each release (semantic versioning). Shown in the header next to the
 # git commit, so it's always clear exactly which code is being served.
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 
 
 def _git_commit():
@@ -106,7 +106,7 @@ def create_app(test_config=None):
             "(use an IANA name such as 'America/Chicago')"
         ) from e
 
-    from . import db, auth, web, api, admin, security
+    from . import db, auth, web, api, admin, security, tokens
 
     security.init_app(app)
 
@@ -131,6 +131,7 @@ def create_app(test_config=None):
     app.register_blueprint(web.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(tokens.bp)
 
     @app.route("/")
     def index():

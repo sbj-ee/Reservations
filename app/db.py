@@ -122,6 +122,23 @@ def _migrate(db):
     db.execute(
         "CREATE INDEX IF NOT EXISTS idx_login_failure_key ON login_failure (key, created_at)"
     )
+    db.execute(
+        """CREATE TABLE IF NOT EXISTS api_tokens (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             user_id INTEGER NOT NULL,
+             name TEXT NOT NULL DEFAULT '',
+             token_hash TEXT NOT NULL UNIQUE,
+             prefix TEXT NOT NULL,
+             scope TEXT NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'read')),
+             created_at TEXT NOT NULL DEFAULT (datetime('now')),
+             last_used_at TEXT,
+             revoked_at TEXT,
+             FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
+           )"""
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens (user_id)"
+    )
     db.commit()
 
 

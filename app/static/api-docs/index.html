@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget Reservations API docs</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/api-docs/docs.css">
+  <script src="/static/api-docs/docs.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Widget Reservations API</h1>
+    <p id="meta" class="muted">Loading OpenAPI spec…</p>
+    <p><a href="/">Back to the app</a> · <a href="/tokens">API tokens</a> ·
+       <a href="/api/openapi.json">openapi.json</a></p>
+  </header>
+  <main>
+    <section class="card" id="auth">
+      <h2>Authentication</h2>
+      <p class="muted">Used only by "Try it" on this page. The token stays in this
+        browser tab and is never stored. Requests made while logged in to the app
+        also send your session cookie.</p>
+      <label>Bearer token
+        <input type="password" id="bearer" autocomplete="off" placeholder="res_…" size="48">
+      </label>
+      <button type="button" id="clear-bearer">Clear</button>
+      <dl id="schemes"></dl>
+    </section>
+    <div id="endpoints"></div>
+    <section class="card">
+      <h2>Schemas</h2>
+      <div id="schemas"></div>
+    </section>
+  </main>
+</body>
+</html>

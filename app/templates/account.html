@@ -4,6 +4,9 @@
   <h1>Account</h1>
   <p class="muted">Signed in as <strong>{{ g.user['username'] }}</strong>.</p>
 
+  <p><a href="{{ url_for('tokens.manage_tokens') }}">Manage API tokens</a> ·
+     <a href="{{ url_for('api.docs') }}">API docs</a></p>
+
   <h2>Contact details</h2>
   <p class="muted">Used for reservation notifications.</p>
   <form method="post" class="card">
