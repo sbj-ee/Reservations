@@ -21,7 +21,7 @@ server-rendered web UI and a JSON API, and is served with **gunicorn**.
 - Widgets: anyone can browse; logged-in users can create them
 - Reservations: book a widget for a `start`/`end` time, with overlap prevention
 - Web UI (Jinja templates) **and** a JSON API under `/api`
-- API accepts either the session cookie or HTTP Basic auth
+- API accepts an API token (`Authorization: Bearer res_...`), the session cookie, or HTTP Basic auth
 - Admin control panel at `/admin` to manage users, widgets, and reservations
 - Self-service account page (`/account`): update your email/phone and change your password
 - Last-login tracking: shown as a "welcome back" banner on sign-in and in the admin user list
@@ -164,8 +164,11 @@ MAIL_USERNAME=apikey MAIL_PASSWORD=secret \
 
 ## API
 
-`POST`/`PUT`/`DELETE` endpoints require authentication (session cookie or HTTP Basic).
+`POST`/`PUT`/`DELETE` endpoints require authentication (API token, session cookie, or HTTP Basic).
 `GET` endpoints for widgets are public.
+
+The OpenAPI 3.1 description of the API is at [`/api/openapi.json`](/api/openapi.json), and
+interactive docs (with a "Try it" feature) are at [`/api/docs`](/api/docs).
 
 | Method | Path | Auth | Description |
 | --- | --- | --- | --- |
@@ -184,6 +187,31 @@ ISO 8601 value with an offset or `Z` (e.g. `2026-06-01T09:00-05:00`), which the 
 converts to UTC. Storing one canonical timeline is what lets the overlap check reject a
 double booking even when the two bookings were entered in different time zones. The web UI
 converts to/from your local zone automatically (see [Time zones](#time-zones)).
+
+### API tokens
+
+Signed-in users can create personal API tokens on the **API tokens** page (`/tokens`,
+also linked from **Account**). A token looks like `res_...`; send it as
+`Authorization: Bearer res_...`. Only a SHA-256 hash of the token is stored, and the
+raw token is shown only once when it is created, so copy it then.
+
+- **Full access** tokens can read and write.
+- **Read-only** tokens can use `GET`/`HEAD` only; a write request gets `403`.
+- A revoked, invalid, or malformed Bearer token gets `401`. A Bearer header takes
+  precedence over a session cookie and never falls back to it.
+- Bearer-authenticated requests don't need a CSRF token.
+- Revoke a token on the same page; each token lists its name, prefix, scope, when it
+  was created, and when it was last used.
+
+```bash
+# list your reservations with an API token
+curl -H "Authorization: Bearer res_your_token_here" http://127.0.0.1:8000/api/reservations
+
+# reserve a widget
+curl -H "Authorization: Bearer res_your_token_here" -H 'Content-Type: application/json' \
+  -X POST http://127.0.0.1:8000/api/widgets/1/reservations \
+  -d '{"start_time": "2026-06-01T09:00", "end_time": "2026-06-01T10:00"}'
+```
 
 ### Example
 
@@ -229,7 +257,10 @@ app/
   utils.py         datetime parsing/normalization to UTC
   auth.py          register/login/logout + login_required / admin_required / api_auth_required
   web.py           server-rendered UI routes
-  api.py           JSON API routes (/api)
+  api.py           JSON API routes (/api), OpenAPI spec, and /api/docs
+  apitokens.py     API token creation, hashing, lookup, and revocation
+  openapi.json     OpenAPI 3.1 description of the JSON API
+  tokens.py        API token management page (/tokens)
   admin.py         admin control panel routes (/admin) + CSV export + notifications log
   notifications.py email (SMTP) + SMS (Twilio) channels with log/audit fallback
   templates/       Jinja templates

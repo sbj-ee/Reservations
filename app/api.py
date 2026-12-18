@@ -1,7 +1,10 @@
-from flask import Blueprint, g, jsonify, request
+import json
+import os
+
+from flask import Blueprint, Response, current_app, g, jsonify, request, send_from_directory
 
 from . import models
-from .auth import api_auth_required
+from .auth import api_auth_required, check_public_bearer
 from .notifications import notify_reservation_event
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -43,6 +46,9 @@ def error(message, status):
 
 @bp.route("/widgets", methods=("GET",))
 def list_widgets():
+    denied = check_public_bearer()
+    if denied is not None:
+        return denied
     return jsonify([widget_json(w) for w in models.list_widgets()])
 
 
@@ -61,6 +67,9 @@ def create_widget():
 
 @bp.route("/widgets/<int:widget_id>", methods=("GET",))
 def get_widget(widget_id):
+    denied = check_public_bearer()
+    if denied is not None:
+        return denied
     widget = models.get_widget(widget_id)
     if widget is None:
         return error("widget not found", 404)
@@ -73,6 +82,9 @@ def get_widget(widget_id):
 
 @bp.route("/widgets/<int:widget_id>/reservations", methods=("GET",))
 def widget_reservations(widget_id):
+    denied = check_public_bearer()
+    if denied is not None:
+        return denied
     if models.get_widget(widget_id) is None:
         return error("widget not found", 404)
     return jsonify(
@@ -144,3 +156,38 @@ def cancel_reservation(reservation_id):
     models.delete_reservation(reservation_id)
     notify_reservation_event("cancelled", snapshot)
     return "", 204
+
+
+# --- OpenAPI spec and docs ---------------------------------------------------
+
+SPEC_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openapi.json")
+
+DOCS_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
+def load_spec():
+    """The OpenAPI document with info.version set to the running app version."""
+    with open(SPEC_PATH, encoding="utf-8") as f:
+        spec = json.load(f)
+    spec["info"]["version"] = current_app.config["APP_VERSION"]
+    return spec
+
+
+@bp.route("/openapi.json", methods=("GET",))
+def openapi_spec():
+    resp = jsonify(load_spec())
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@bp.route("/docs", methods=("GET",))
+def docs():
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    resp = send_from_directory(static_dir, "api-docs/index.html")
+    resp.headers["Content-Security-Policy"] = DOCS_CSP
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    return resp

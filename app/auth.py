@@ -9,7 +9,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import models, throttle
+from . import apitokens, models, throttle
 from .db import get_db
 from .notifications import notify_password_reset
 from .security import password_problem
@@ -121,14 +121,49 @@ def admin_required(view):
     return wrapped_view
 
 
-def api_auth_required(view):
-    """For JSON API views: accept the session cookie or HTTP Basic auth.
+def check_public_bearer():
+    """For public API GET endpoints: they stay open without credentials, but a
+    Bearer header that is sent must be a valid token (otherwise 401), so a revoked
+    or mistyped token is never silently ignored. Registers token use."""
+    bearer = apitokens.bearer_from_request(request)
+    if bearer is None:
+        return None
+    row = apitokens.lookup_token(bearer)
+    if row is None:
+        resp = jsonify(error="invalid or revoked API token")
+        resp.status_code = 401
+        resp.headers["WWW-Authenticate"] = 'Bearer realm="Reservations API"'
+        return resp
+    return None
 
-    Returns 401 JSON when neither is present/valid.
+
+def api_auth_required(view):
+    """For JSON API views: accept an API token (Authorization: Bearer res_...), the
+    session cookie, or HTTP Basic auth.
+
+    A Bearer header takes precedence: an invalid or revoked token gets 401 (it never
+    falls back to the session). A read-only token gets 403 on anything other than
+    GET/HEAD. Returns 401 JSON when no credentials are present/valid.
     """
 
     @functools.wraps(view)
     def wrapped_view(**kwargs):
+        bearer = apitokens.bearer_from_request(request)
+        if bearer is not None:
+            g.user = None
+            row = apitokens.lookup_token(bearer)
+            if row is None:
+                resp = jsonify(error="invalid or revoked API token")
+                resp.status_code = 401
+                resp.headers["WWW-Authenticate"] = 'Bearer realm="Reservations API"'
+                return resp
+            g.user = row
+            g.api_token_scope = row["token_scope"]
+            if row["token_scope"] == "read" and request.method not in ("GET", "HEAD"):
+                resp = jsonify(error="this API token is read-only")
+                resp.status_code = 403
+                return resp
+            return view(**kwargs)
         if g.user is None:
             auth = request.authorization
             if auth and auth.type == "basic":

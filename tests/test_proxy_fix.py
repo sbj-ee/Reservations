@@ -247,6 +247,6 @@ def test_without_proxy_fix_all_clients_share_the_proxy_bucket(make_app):
 
 
 def test_version_bumped_and_shown(make_app):
-    assert __version__ == "1.0.1"
+    assert __version__ == "1.1.0"
     page = make_app().test_client().get("/auth/login")
-    assert b"v1.0.1" in page.data
+    assert b"v1.1.0" in page.data

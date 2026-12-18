@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}API tokens{% endblock %}
+{% block content %}
+  <h1>API tokens</h1>
+  <p class="muted">API tokens let scripts call the JSON API as you, without your password.
+    Send a token as <code>Authorization: Bearer res_…</code>. See the
+    <a href="{{ url_for('api.docs') }}">API docs</a>.</p>
+
+  {% if new_token %}
+    <div class="card" id="new-token">
+      <h2>Your new API token</h2>
+      <p><strong>Copy it now.</strong> It is shown only once and cannot be recovered;
+        if you lose it, revoke it and create a new one.</p>
+      <p><input type="text" id="new-token-value" value="{{ new_token }}" readonly
+                size="52" aria-label="New API token"></p>
+      <button type="button" id="copy-token">Copy</button>
+    </div>
+  {% endif %}
+
+  <h2>Create a token</h2>
+  <form method="post" action="{{ url_for('tokens.manage_tokens') }}" class="card">
+    {{ csrf_field() }}
+    <label>Name (optional)
+      <input type="text" name="name" maxlength="80" placeholder="e.g. backup script">
+    </label>
+    <label>Scope
+      <select name="scope">
+        <option value="full">Full access (read and write)</option>
+        <option value="read">Read-only (GET only)</option>
+      </select>
+    </label>
+    <button type="submit">Create token</button>
+  </form>
+
+  <h2>Your tokens</h2>
+  {% if tokens %}
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Token</th><th>Scope</th><th>Created (UTC)</th>
+            <th>Last used (UTC)</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for t in tokens %}
+          <tr>
+            <td>{{ t['name'] or '—' }}</td>
+            <td><code>{{ t['prefix'] }}…</code></td>
+            <td>{{ 'Read-only' if t['scope'] == 'read' else 'Full access' }}</td>
+            <td>{{ t['created_at'] }}</td>
+            <td>{{ t['last_used_at'] or 'Never' }}</td>
+            <td>{{ 'Revoked ' ~ t['revoked_at'] if t['revoked_at'] else 'Active' }}</td>
+            <td>
+              {% if not t['revoked_at'] %}
+                <form method="post" action="{{ url_for('tokens.revoke_token', token_id=t['id']) }}">
+                  {{ csrf_field() }}
+                  <button type="submit">Revoke</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">You have no API tokens yet.</p>
+  {% endif %}
+{% endblock %}
+{% block scripts %}
+  <script src="{{ url_for('static', filename='tokens.js') }}" defer></script>
+{% endblock %}

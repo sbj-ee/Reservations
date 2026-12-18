@@ -1,4 +1,5 @@
 DROP TABLE IF EXISTS password_reset;
+DROP TABLE IF EXISTS api_tokens;
 DROP TABLE IF EXISTS notification;
 DROP TABLE IF EXISTS reservation;
 DROP TABLE IF EXISTS widget;
@@ -72,8 +73,25 @@ CREATE TABLE login_failure (
   created_at TEXT NOT NULL
 );
 
+-- Per-user API tokens for the JSON API. Only the SHA-256 hash of each token is
+-- stored; the raw token (res_...) is shown once at creation and never logged.
+-- scope is 'full' (read and write) or 'read' (GET/HEAD only).
+CREATE TABLE api_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  token_hash TEXT NOT NULL UNIQUE,
+  prefix TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'full' CHECK (scope IN ('full', 'read')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_used_at TEXT,
+  revoked_at TEXT,
+  FOREIGN KEY (user_id) REFERENCES user (id) ON DELETE CASCADE
+);
+
 CREATE INDEX idx_reservation_widget ON reservation (widget_id, start_time, end_time);
 CREATE INDEX idx_reservation_user ON reservation (user_id);
 CREATE INDEX idx_notification_created ON notification (id DESC);
 CREATE INDEX idx_password_reset_token ON password_reset (token_hash);
 CREATE INDEX idx_login_failure_key ON login_failure (key, created_at);
+CREATE INDEX idx_api_tokens_user ON api_tokens (user_id);
